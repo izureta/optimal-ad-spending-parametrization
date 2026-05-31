@@ -1,0 +1,8 @@
+numpy>=1.23
+pandas>=1.5
+scipy>=1.9
+scikit-learn>=1.2
+matplotlib>=3.6
+catboost>=1.2
+lightgbm>=4.0        # only for Part 2 (BiCB integration)
+joblib>=1.2

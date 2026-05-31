@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pkl
+*.pdf
+catboost_info/
+.ipynb_checkpoints/
+results/
+plots/
+data/*.csv
+data/*.zip
+*.DS_Store
