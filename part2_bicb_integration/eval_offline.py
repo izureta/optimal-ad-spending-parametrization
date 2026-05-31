@@ -1,12 +1,3 @@
-"""Fair offline comparison of ALL candidates on the SAME period-5 grid.
-
-Every candidate was trained on identical data (train_all.py). Here we measure
-pure predictive accuracy of log(cost+1) on period-5 (broad-alpha grid). The
-published BiCB LightGBM is added only as an out-of-distribution reference.
-
-Run:  python eval_offline.py
-Output: results/offline.csv  + console table.
-"""
 import warnings; warnings.filterwarnings('ignore')
 import os, joblib
 import numpy as np, pandas as pd
@@ -25,7 +16,6 @@ for name in ALL_CANDIDATES:
                  'MAE': float(np.mean(np.abs(yp - y_true))),
                  'trained_on': 'periods 0-4 (identical)'})
 
-# OOD reference: the authors' published model
 pub = lgb.Booster(model_file='./saved_model/bicb_model/cost_model.txt')
 Xb = val[DIRECT_FEATS].copy(); Xb['advertiser_id'] = Xb['advertiser_id'].astype(int)
 yp = pub.predict(Xb)

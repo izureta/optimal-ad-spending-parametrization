@@ -1,9 +1,6 @@
-"""Base interface for all spending function models."""
-
 import numpy as np
 from abc import ABC, abstractmethod
 from typing import Optional
-
 
 class SpendingModel(ABC):
 
@@ -11,14 +8,13 @@ class SpendingModel(ABC):
 
     @abstractmethod
     def fit(self, lambdas: np.ndarray, spends: np.ndarray) -> "SpendingModel":
-        """Fit model to (lambda, spend) training points. Returns self."""
+        pass
 
     @abstractmethod
     def predict(self, lambdas: np.ndarray) -> np.ndarray:
-        """Predict spend at given lambda values."""
+        pass
 
     def monotonicity_violation_rate(self, lambdas: np.ndarray) -> float:
-        """Fraction of consecutive pairs where prediction decreases."""
         lam_sorted = np.sort(lambdas)
         pred = self.predict(lam_sorted)
         violations = np.sum(np.diff(pred) < -1e-9)
@@ -44,8 +40,6 @@ class SpendingModel(ABC):
         lam_center: float,
         sigma: Optional[float] = None,
     ) -> float:
-        """rRMSE weighted by Gaussian centered at lam_center (production lambda).
-        sigma defaults to 0.3 * lam_center."""
         if sigma is None:
             sigma = 0.3 * lam_center + 1e-9
         pred = self.predict(lambdas)
@@ -60,17 +54,6 @@ class SpendingModel(ABC):
         s_true: np.ndarray,
         n_points: int = 80,
     ) -> tuple:
-        """
-        Budget inversion accuracy.
-
-        For each target budget B in [5%, 95%] of S_true_max:
-          1. Invert model curve: λ* = S_model^{-1}(B)  via np.interp
-          2. Look up actual spend: S_true(λ*)           via np.interp
-          3. Relative error: (S_true(λ*) - B) / B
-
-        Returns (budget_fractions, relative_errors) arrays of length n_points.
-        budget_fractions ∈ (0, 1) are fractions of the max daily spend.
-        """
         pred = self.predict(lam_grid)
         s_max = s_true.max()
 

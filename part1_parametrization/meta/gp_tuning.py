@@ -1,15 +1,3 @@
-"""
-Detailed tuning and analysis of GP-based meta-predictors.
-
-Investigates two GP applications:
-  1. GPMeta-anchor: CatBoost predicts anchor S-values, GP interpolates.
-     Tunes: number of anchors, GP kernel, length-scale.
-  2. GPDirect: GP regression on (adv_id, features, λ) → S.
-     Tunes: kernel, noise floor, length-scale floor.
-
-Outputs aggregated wrRMSE/rRMSE tables to stdout and CSV.
-"""
-
 import os, sys
 import warnings; warnings.filterwarnings('ignore')
 
@@ -32,11 +20,6 @@ from compare import (
     rrmse, wrrmse,
 )
 import catboost as cb
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Configurable GPMeta-anchor for tuning
-# ─────────────────────────────────────────────────────────────────────────────
 
 class GPMetaTuned:
     def __init__(self, n_anchors=12, kernel='rbf', length_scale=0.3,
@@ -125,11 +108,6 @@ class GPMetaTuned:
         out = np.empty_like(s_pred); out[order] = y_mono
         return out
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Configurable GPDirect for tuning
-# ─────────────────────────────────────────────────────────────────────────────
-
 class GPDirectTuned:
     def __init__(self, n_lam_train=20, kernel='matern25',
                  ls_lower=0.3, ls_upper=30.0, ls_init=2.0,
@@ -202,11 +180,6 @@ class GPDirectTuned:
         out = np.empty_like(s_pred); out[order] = s_mono
         return out
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Evaluate one model on all test records
-# ─────────────────────────────────────────────────────────────────────────────
-
 def eval_model(model, train_records, test_records):
     model.fit(train_records)
     by_adv = {r['adv_id']: r for r in test_records}
@@ -221,13 +194,7 @@ def eval_model(model, train_records, test_records):
                          r_te['lam_prod']))
     return np.median(rs), np.median(ws)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Sweeps
-# ─────────────────────────────────────────────────────────────────────────────
-
 def sweep_gpmeta_anchor(train, test):
-    """Sweep GPMeta-anchor kernel × n_anchors × length-scale."""
     rows = []
     for kernel in ['rbf', 'matern15', 'matern25', 'matern05', 'rq']:
         for n_anchors in [6, 8, 12, 16, 20]:
@@ -245,9 +212,7 @@ def sweep_gpmeta_anchor(train, test):
                       flush=True)
     return pd.DataFrame(rows)
 
-
 def sweep_gpdirect(train, test):
-    """Sweep GPDirect kernel × length-scale floor × noise floor."""
     rows = []
     for kernel in ['rbf', 'matern15', 'matern25']:
         for ls_lower in [0.3, 1.0, 3.0, 10.0]:
@@ -268,11 +233,6 @@ def sweep_gpdirect(train, test):
                       flush=True)
                 print(f'         fitted: {m._fitted_kernel}', flush=True)
     return pd.DataFrame(rows)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Entry
-# ─────────────────────────────────────────────────────────────────────────────
 
 if __name__ == '__main__':
     zip_path = os.path.join(os.path.dirname(os.path.dirname(__file__)),

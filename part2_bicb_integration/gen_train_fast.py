@@ -1,10 +1,3 @@
-"""Fast vectorized BiCB training-data generator (broad-alpha + qu/ql sweep).
-
-Output rows match BiCB feature format. The model context deliberately
-EXCLUDES alpha and beta so that, at inference, the 12 anchor predictions
-depend only on (advertiser, budget, time_step, cpc_upper, cpc_lower, qu, ql)
-and stay constant across the binary search over p -> can be cached.
-"""
 import os, glob, datetime
 import numpy as np
 import pandas as pd
@@ -16,18 +9,17 @@ N_P       = 14
 N_QU      = 4
 N_QL      = 4
 
-
 def make_combos(cu, cl):
     p_grid  = np.geomspace(0.001, 1000.0, N_P)
     qu_grid = np.concatenate([[0.0], np.geomspace(0.001, 0.5, N_QU - 1)])
     ql_grid = np.concatenate([[0.0], np.geomspace(0.001, 0.5, N_QL - 1)])
     combos = []
-    for p in p_grid:                       # BCB: qu=ql=0
+    for p in p_grid:
         combos.append((p, 0.0, 0.0))
-    for p in p_grid[::2]:                   # CPC-upper exploration
+    for p in p_grid[::2]:
         for qu in qu_grid[1:]:
             combos.append((p, qu, 0.0))
-    for p in p_grid[::2]:                   # CPC-lower exploration
+    for p in p_grid[::2]:
         for ql in ql_grid[1:]:
             combos.append((p, 0.0, ql))
     arr = np.array(combos, float)
@@ -36,7 +28,6 @@ def make_combos(cu, cl):
     alpha = cu / denom
     beta  = (cu * qu - cl * ql) / denom
     return p, qu, ql, alpha, beta
-
 
 def process_file(csv_path, out_dir):
     print(f'{datetime.datetime.now()} reading {csv_path}', flush=True)
@@ -74,7 +65,6 @@ def process_file(csv_path, out_dir):
     out = os.path.join(out_dir, os.path.basename(csv_path).replace('.csv','_train.csv'))
     pd.DataFrame(rows).to_csv(out, index=False)
     print(f'{datetime.datetime.now()} saved {out} ({len(rows):,} rows)', flush=True)
-
 
 if __name__ == '__main__':
     os.makedirs(OUT_DIR, exist_ok=True)

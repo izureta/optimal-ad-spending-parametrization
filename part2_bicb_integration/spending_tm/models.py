@@ -1,57 +1,26 @@
-"""
-Spending-function Time-Machine candidates for BiCB.
-
-Every candidate predicts log(cost+1) as a function of the bid coefficient
-alpha, given a per-(advertiser, time-step, constraint) context. This is the
-direct transfer of the spending-function parameterisations from Part 1 of the
-thesis (Hill, PowerLaw, PiecewisePL, MonotoneSpline, GP) into the BiCB cost
-predictor, plus two gradient-boosting baselines.
-
-All candidates are trained on IDENTICAL data (the broad-alpha sweep generated
-by data_gen.py over BiCB periods 0-4) so the comparison is controlled.
-
-Two interfaces:
-  * predict(X)                      — offline; X has CTX + ['alpha'] columns.
-  * predict_params(ctx) / eval_logcost(params, alpha)
-                                    — structural models only; lets the BiCB
-                                      strategy cache per-context parameters
-                                      once and re-evaluate cheaply across the
-                                      binary search over alpha (fast, smooth).
-
-Target everywhere is log(cost+1); BiCB applies exp(.)-1 downstream.
-"""
 import numpy as np
 import pandas as pd
 import catboost as cb
 import lightgbm as lgb
 from scipy.optimize import curve_fit
 
-# Context features (NO alpha / beta / p) — so structural params are constant
-# across the binary search over p and can be cached at inference.
 CTX = ['advertiser_id', 'budget', 'time_step_index',
        'cpc_upper', 'cpc_lower', 'qu', 'ql']
-GROUP_KEYS = CTX                       # group raw rows into per-context curves
+GROUP_KEYS = CTX
 ALPHA_ANCHORS = np.geomspace(0.01, 100.0, 12)
 LOG_ANCHORS = np.log(ALPHA_ANCHORS)
 _CB_KW = dict(iterations=400, learning_rate=0.05, depth=6,
               loss_function='RMSE', verbose=0, random_seed=42)
 
-
-# ────────────────────────────────────────────────────────────────────────────
-# helpers
-# ────────────────────────────────────────────────────────────────────────────
 def _cat_idx():
     return [CTX.index('advertiser_id')]
-
 
 def _prep_ctx(ctx_df):
     X = ctx_df[CTX].copy()
     X['advertiser_id'] = X['advertiser_id'].astype(int).astype(str)
     return X
 
-
 def _fit_catboost_multi(X, Y):
-    """One CatBoost per target column (avoids sklearn clone issues)."""
     models = []
     for j in range(Y.shape[1]):
         m = cb.CatBoostRegressor(cat_features=_cat_idx(), **_CB_KW)
@@ -59,32 +28,20 @@ def _fit_catboost_multi(X, Y):
         models.append(m)
     return models
 
-
-# ────────────────────────────────────────────────────────────────────────────
-# functional forms (operate on raw cost vs alpha)
-# ────────────────────────────────────────────────────────────────────────────
 def _hill(a, smax, K, n):
     return smax * a ** n / (K ** n + a ** n + 1e-30)
-
 
 def _powerlaw(a, c, b):
     return c * np.power(np.maximum(a, 1e-12), b)
 
-
-# ════════════════════════════════════════════════════════════════════════════
-# Structural meta-models: CatBoost(context) -> params; form(alpha; params)
-# ════════════════════════════════════════════════════════════════════════════
 class _StructuralMeta:
-    """Base: fit a parametric/anchor form per context, regress params on ctx."""
     name = 'structural'
     n_params = 0
 
     def _fit_one(self, alpha, cost):
-        """Return parameter vector (already in the encoding the regressor sees)."""
         raise NotImplementedError
 
     def _eval_one(self, params, alpha):
-        """Vectorised over rows: params (n,k), alpha (n,) -> log(cost+1) (n,)."""
         raise NotImplementedError
 
     def fit(self, df):
@@ -111,7 +68,6 @@ class _StructuralMeta:
     def predict(self, X):
         return self.eval_logcost(self.predict_params(X), X['alpha'].to_numpy())
 
-
 class HillMeta(_StructuralMeta):
     name = 'HillMeta'; n_params = 3
 
@@ -134,7 +90,6 @@ class HillMeta(_StructuralMeta):
         cost = smax * a ** n / (K ** n + a ** n + 1e-30)
         return np.log(np.maximum(cost, 0) + 1.0)
 
-
 class PowerLawMeta(_StructuralMeta):
     name = 'PowerLawMeta'; n_params = 2
 
@@ -144,14 +99,13 @@ class PowerLawMeta(_StructuralMeta):
             b, logc = np.polyfit(np.log(a), np.log(c), 1)
         except Exception:
             b, logc = 1.0, 0.0
-        return [logc, b]                       # log(c), b
+        return [logc, b]
 
     def _eval_one(self, params, alpha):
         c = np.clip(np.exp(params[:, 0]), 1e-9, 1e12)
         b = np.clip(params[:, 1], 0.01, 10.0)
         cost = c * np.power(np.maximum(alpha, 1e-12), b)
         return np.log(np.maximum(cost, 0) + 1.0)
-
 
 class PiecewisePLMeta(_StructuralMeta):
     name = 'PiecewisePLMeta'; n_params = 4
@@ -190,9 +144,7 @@ class PiecewisePLMeta(_StructuralMeta):
         cost = np.where(a < ab, a1 * a ** b1, a2 * a ** b2)
         return np.log(np.maximum(cost, 0) + 1.0)
 
-
 class _AnchorMeta(_StructuralMeta):
-    """Anchor models: params are 12 log(cost+1) values at fixed alpha anchors."""
     n_params = len(ALPHA_ANCHORS)
 
     def _fit_one(self, alpha, cost):
@@ -201,9 +153,8 @@ class _AnchorMeta(_StructuralMeta):
         return list(np.interp(LOG_ANCHORS, la, y, left=y[0], right=y[-1]))
 
     def _monotone(self, A):
-        # PAV along alpha (rows already roughly monotone); vectorised cummax
-        return np.maximum.accumulate(A, axis=1)
 
+        return np.maximum.accumulate(A, axis=1)
 
 class SplineMeta(_AnchorMeta):
     name = 'SplineMeta'
@@ -211,35 +162,25 @@ class SplineMeta(_AnchorMeta):
     def _eval_one(self, params, alpha):
         A = self._monotone(params)
         la = np.clip(np.log(np.maximum(alpha, 1e-10)), LOG_ANCHORS[0], LOG_ANCHORS[-1])
-        # piecewise-linear (PCHIP-equivalent shape, fully vectorised)
+
         idx = np.clip(np.searchsorted(LOG_ANCHORS, la) - 1, 0, len(LOG_ANCHORS) - 2)
         x0, x1 = LOG_ANCHORS[idx], LOG_ANCHORS[idx + 1]
         w = (la - x0) / (x1 - x0)
         r = np.arange(A.shape[0])
         return np.maximum((1 - w) * A[r, idx] + w * A[r, idx + 1], 0.0)
 
-
 def _matern25_smoother(x, ell=0.8, noise=0.05):
-    """Fixed GP posterior-mean linear operator S = K (K+noise*I)^-1 over points
-    x with a Matern-2.5 kernel. Smoothed anchors = raw_anchors @ S.T."""
     d = np.abs(x[:, None] - x[None, :])
     r = np.sqrt(5.0) * d / ell
     K = (1.0 + r + r ** 2 / 3.0) * np.exp(-r)
     return K @ np.linalg.inv(K + noise * np.eye(len(x)))
 
-
 class GPMeta(_AnchorMeta):
-    """Gaussian-process variant: a fixed Matern-2.5 posterior-mean operator
-    smooths the 12 predicted anchors before interpolation. This is what
-    distinguishes it from SplineMeta (which interpolates the raw anchors):
-    the GP shares information across neighbouring anchors via the kernel,
-    damping the per-anchor noise of the CatBoost regressor. Matern-2.5 (twice
-    differentiable) was the best kernel in the Part-1 hyperparameter sweep."""
     name = 'GPMeta'
-    _S = _matern25_smoother(LOG_ANCHORS)        # 12x12, precomputed once
+    _S = _matern25_smoother(LOG_ANCHORS)
 
     def _eval_one(self, params, alpha):
-        A = params @ self._S.T                  # GP smoothing across anchors
+        A = params @ self._S.T
         A = self._monotone(A)
         la = np.clip(np.log(np.maximum(alpha, 1e-10)), LOG_ANCHORS[0], LOG_ANCHORS[-1])
         idx = np.clip(np.searchsorted(LOG_ANCHORS, la) - 1, 0, len(LOG_ANCHORS) - 2)
@@ -248,13 +189,8 @@ class GPMeta(_AnchorMeta):
         r = np.arange(A.shape[0])
         return np.maximum((1 - w) * A[r, idx] + w * A[r, idx + 1], 0.0)
 
-
-# ════════════════════════════════════════════════════════════════════════════
-# Gradient-boosting baselines (no structural decomposition, alpha as a feature)
-# ════════════════════════════════════════════════════════════════════════════
 DIRECT_FEATS = ['advertiser_id', 'budget', 'time_step_index', 'cpc_upper',
                 'cpc_lower', 'p', 'qu', 'ql', 'alpha', 'beta']
-
 
 class LightGBMDirect:
     name = 'LightGBM'
@@ -272,9 +208,7 @@ class LightGBMDirect:
         return self.m.predict(Xc)
 
     def predict_np(self, A):
-        """Fast path: A is (n,10) numpy in DIRECT_FEATS order."""
         return self.m.predict(A)
-
 
 class CatBoostDirect:
     name = 'CatBoost'
@@ -291,11 +225,9 @@ class CatBoostDirect:
         return self.m.predict(Xc)
 
     def predict_np(self, A):
-        """Fast path: A is (n,10) numpy; advertiser_id col cast to str for cat."""
         Xc = A.astype(object)
         Xc[:, 0] = A[:, 0].astype(int).astype(str)
         return self.m.predict(Xc)
-
 
 ALL_CANDIDATES = {
     'LightGBM':       LightGBMDirect,

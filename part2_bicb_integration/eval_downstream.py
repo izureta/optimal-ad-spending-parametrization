@@ -1,14 +1,3 @@
-"""Downstream BiCB Algorithm-1 evaluation for a chosen candidate.
-
-Runs the full BiCB bid strategy on the first N advertisers of period 5 with
-the cost Time Machine swapped for the named candidate (trained on identical
-data via train_all.py). Reports Revenue / Clicks / Cost / Budget-utilisation.
-
-Usage:  python eval_downstream.py <model_name> <n_advertisers>
-  model_name in: LightGBM CatBoost HillMeta PowerLawMeta PiecewisePLMeta
-                 SplineMeta GPMeta
-Output: results/downstream_<model>_<n>adv.csv
-"""
 import os, sys, math, time, datetime
 import numpy as np, pandas as pd
 
@@ -16,7 +5,6 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from bidding_train_env.dataloader.test_dataloader import TestDataLoader
 from bidding_train_env.environment.offline_env import OfflineEnv
 from strategies import make_strategy
-
 
 def run(model_name, n_adv):
     Strat = make_strategy(model_name)
@@ -73,7 +61,6 @@ def run(model_name, n_adv):
     print(f'=== {model_name}: Revenue={df.reward.sum():.1f} Clicks={df.click.sum():.1f} '
           f'Cost={df.cost.sum():.1f} meanBR={df.BR.mean():.3f} -> {out}', flush=True)
     return df
-
 
 if __name__ == '__main__':
     name = sys.argv[1]; n = int(sys.argv[2]) if len(sys.argv) > 2 else 3

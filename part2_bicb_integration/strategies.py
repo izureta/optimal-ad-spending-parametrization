@@ -1,15 +1,3 @@
-"""BiCB strategy wrappers that swap the cost Time Machine for our candidates.
-
-* StructuralStrategy  — for HillMeta / PowerLawMeta / PiecewisePLMeta /
-  SplineMeta / GPMeta. Caches per-context parameters once per (now_ts, qu, ql)
-  and re-evaluates cost(alpha) cheaply across the binary search -> fast and
-  yields a CONTINUOUS cost(alpha) (the property tested downstream).
-* DirectStrategy      — for LightGBM / CatBoost trained on our data. No caching
-  (re-predicts every call), piecewise-constant cost(alpha).
-
-Only the COST predictor is swapped; the click model is the published LightGBM
-in every case, and the dual-variable optimiser is BiCB's unchanged Algorithm 1.
-"""
 import os
 import numpy as np
 import pandas as pd
@@ -21,7 +9,6 @@ from spending_tm.models import CTX, DIRECT_FEATS
 
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _CLK = os.path.join(_HERE, 'saved_model', 'bicb_model', 'clk_model.txt')
-
 
 class _Base(BiCBBiddingStrategy):
     MODEL_NAME = None
@@ -58,9 +45,7 @@ class _Base(BiCBBiddingStrategy):
             self._cache.clear()
         return super().bidding(*a, **k)
 
-
 class StructuralStrategy(_Base):
-    """Caches per-context parameters; continuous cost(alpha)."""
 
     def _params(self, now_ts, qu, ql):
         key = (now_ts, round(float(qu), 8), round(float(ql), 8))
@@ -94,18 +79,8 @@ class StructuralStrategy(_Base):
         clk = float(np.maximum(np.exp(self.model_clk.predict(X)) - 1.0, 0))
         return cost, clk
 
-
 class DirectStrategy(_Base):
-    """Gradient-boosting baseline; piecewise-constant cost(alpha).
 
-    Fast numpy hot-path: the static feature block (advertiser, budget, the
-    remaining time-steps, cpc bounds) is cached per now_ts; only the dynamic
-    columns (p, qu, ql, alpha, beta) are overwritten each call. Both the cost
-    model (ours, LightGBM/CatBoost) and the published click model consume the
-    same (n,10) array in DIRECT_FEATS order. No structural caching is possible
-    because the prediction depends on alpha directly (this is exactly the
-    property that makes the baseline piecewise-constant in alpha)."""
-    # DIRECT_FEATS = [adv,budget,ts,cu,cl, p,qu,ql,alpha,beta]
     _I = {'p': 5, 'qu': 6, 'ql': 7, 'alpha': 8, 'beta': 9}
 
     def _base_block(self, now_ts):
@@ -144,9 +119,7 @@ class DirectStrategy(_Base):
         clk = float(np.maximum(np.exp(self.model_clk.predict(A)[0]) - 1.0, 0))
         return cost, clk
 
-
 def make_strategy(model_name):
-    """Factory: returns a strategy CLASS bound to the given trained candidate."""
     from spending_tm.models import STRUCTURAL
     base = StructuralStrategy if model_name in STRUCTURAL else DirectStrategy
     return type(f'{model_name}Strategy', (base,),

@@ -1,12 +1,3 @@
-"""Presentation-ready figures for the BiCB Time-Machine comparison.
-
-Reads results/offline.csv and results/downstream_*_3adv.csv, produces:
-  plots/fig_offline_mse.png        — offline accuracy bar (all candidates)
-  plots/fig_downstream_revenue.png — downstream revenue bar (all candidates)
-  plots/fig_mse_vs_revenue.png     — the inversion scatter (accuracy vs revenue)
-  plots/fig_cost_curves.png        — cost(alpha): smooth (ours) vs step (GB)
-Run after eval_offline.py + the downstream runs.
-"""
 import warnings; warnings.filterwarnings('ignore')
 import os, glob
 import numpy as np, pandas as pd
@@ -21,8 +12,6 @@ os.makedirs('plots', exist_ok=True)
 STRUCT = {'HillMeta', 'PowerLawMeta', 'PiecewisePLMeta', 'SplineMeta', 'GPMeta'}
 def color(m): return '#55A868' if m in STRUCT else '#C44E52'
 
-
-# ── 1. offline MSE bar ──────────────────────────────────────────────────────
 off = pd.read_csv('results/offline.csv')
 off = off[~off.model.str.contains('OOD')].sort_values('MSE')
 fig, ax = plt.subplots(figsize=(8, 4.5))
@@ -35,12 +24,9 @@ for i, v in enumerate(off.MSE):
 plt.tight_layout(); plt.savefig('plots/fig_offline_mse.png', bbox_inches='tight'); plt.close()
 print('saved plots/fig_offline_mse.png')
 
-
-# ── 2 & 3. downstream revenue (if available) ────────────────────────────────
-# Models excluded from the final thesis comparison (kept: LightGBM + 3 structural)
 EXCLUDE = {'CatBoost', 'PowerLawMeta', 'PiecewisePLMeta'}
 dfs = []
-for f in glob.glob('results/downstream_*_3adv.csv'):
+for f in glob.glob('results/downstream_*adv.csv'):
     if 'summary' in f:
         continue
     d = pd.read_csv(f)
@@ -49,13 +35,14 @@ for f in glob.glob('results/downstream_*_3adv.csv'):
     dfs.append(d)
 if dfs:
     dd = pd.concat(dfs, ignore_index=True)
+    n_adv = dd['advertiser_id'].nunique()
     agg = dd.groupby('model').agg(reward=('reward', 'sum'),
                                   click=('click', 'sum')).reset_index()
     agg = agg.sort_values('reward', ascending=False)
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
     ax.barh(agg.model, agg.reward, color=[color(m) for m in agg.model])
-    ax.set_xlabel('Суммарная ценность кампании (конверсии), 3 рекламодателя')
+    ax.set_xlabel(f'Суммарная ценность кампании (конверсии), N={n_adv} рекламодателей')
     ax.set_title('Downstream BiCB Algorithm 1: выручка (выше = лучше)')
     ax.invert_yaxis()
     for i, v in enumerate(agg.reward):
@@ -63,7 +50,6 @@ if dfs:
     plt.tight_layout(); plt.savefig('plots/fig_downstream_revenue.png', bbox_inches='tight'); plt.close()
     print('saved plots/fig_downstream_revenue.png')
 
-    # inversion scatter: offline MSE (x) vs downstream revenue (y)
     m = off.merge(agg, on='model', how='inner')
     fig, ax = plt.subplots(figsize=(7, 5))
     for _, r in m.iterrows():
@@ -77,11 +63,9 @@ if dfs:
     plt.tight_layout(); plt.savefig('plots/fig_mse_vs_revenue.png', bbox_inches='tight'); plt.close()
     print('saved plots/fig_mse_vs_revenue.png')
 
-
-# ── 4. cost(alpha) illustration: smooth vs step ─────────────────────────────
 import joblib
 val = pd.read_csv('data/bidding_period_5_train.csv')
-# pick one representative context (advertiser 0, mid time-step, qu=ql=0)
+
 ctx0 = val[(val.advertiser_id == val.advertiser_id.iloc[0]) & (val.qu == 0) & (val.ql == 0)]
 ts0 = sorted(ctx0.time_step_index.unique())[len(ctx0.time_step_index.unique()) // 2]
 ctx0 = ctx0[ctx0.time_step_index == ts0].sort_values('alpha')

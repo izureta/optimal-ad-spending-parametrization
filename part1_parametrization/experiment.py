@@ -1,20 +1,3 @@
-"""
-Experiment: model comparison across sample sizes and sampling strategies.
-
-Sweeps N_train ∈ {5, 10, 20, 50, 100, 200} for:
-  - Type 1 sampling  (cluster ±10% around λ_prod)
-  - Type 2 sampling  (n_buckets ≈ N/10 per-auction exploration)
-
-Metrics aggregated over ADV_IDS × N_SEEDS per cell.
-
-Also runs cross-period validation: train on period 7, test on period 8.
-
-Saves:
-  plots/05_sweep_type1.png
-  plots/06_sweep_type2.png
-  plots/07_cross_period.png
-  results/sweep_results.csv
-"""
 import sys, os, time
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -36,7 +19,6 @@ from data.loader  import load_period, get_advertiser_day, infer_lambda
 from sampling     import sample_oracle, sample_type1, sample_type2
 from models       import PowerLaw, Hill, PiecewisePowerLaw, MonotoneSpline, ALL_MODELS
 
-# ── config ──────────────────────────────────────────────────────────────────
 ZIP      = os.path.join(os.path.dirname(__file__), '..', 'autoBidding_general_track_final_data_period_7-8.zip')
 PLOTDIR  = os.path.join(os.path.dirname(__file__), '..', 'plots')
 RESDIR   = os.path.join(os.path.dirname(__file__), '..', 'results')
@@ -52,18 +34,15 @@ MODEL_LABELS = {'power_law':'Power Law', 'hill':'Hill',
                 'gp_mono':'GP (monotone projection)'}
 
 ADV_IDS   = [0, 5, 10, 20, 30, 40]
-N_SEEDS   = 5                               # random seeds per (adv, N) cell
-N1_GRID   = [5, 10, 20, 50, 100, 200]       # type1: n_points
-N2_GRID   = [5, 10, 15, 20, 30, 40]         # type2: n_buckets
+N_SEEDS   = 5
+N1_GRID   = [5, 10, 20, 50, 100, 200]
+N2_GRID   = [5, 10, 15, 20, 30, 40]
 
 plt.rcParams.update({'figure.dpi': 130, 'font.size': 10,
                      'axes.spines.top': False, 'axes.spines.right': False,
                      'axes.grid': True, 'grid.alpha': 0.3})
 
-
-# ── helpers ──────────────────────────────────────────────────────────────────
 def evaluate_models(lam_tr, s_tr, lam_gt, s_gt, lam_prod=None):
-    """Fit all models on (lam_tr, s_tr), evaluate rRMSE and wrRMSE on ground-truth grid."""
     out = {}
     for M in ALL_MODELS:
         try:
@@ -77,7 +56,6 @@ def evaluate_models(lam_tr, s_tr, lam_gt, s_gt, lam_prod=None):
             if lam_prod is not None:
                 out[M().name + '_w'] = np.nan
     return out
-
 
 def sweep_type1(df7, auction='second'):
     rows = []
@@ -108,7 +86,6 @@ def sweep_type1(df7, auction='second'):
                     print(f'  [type1 {auction}] {done}/{total}  elapsed={elapsed:.0f}s  ETA={eta:.0f}s')
     print(f'  type1 {auction}: done ({time.time()-t0:.1f}s)')
     return pd.DataFrame(rows)
-
 
 def sweep_type2(df7, auction='second'):
     rows = []
@@ -144,25 +121,18 @@ def sweep_type2(df7, auction='second'):
     print(f'  type2 {auction}: done ({time.time()-t0:.1f}s)')
     return pd.DataFrame(rows)
 
-
 def cross_period(df7, df8, auction='second'):
-    """Train on period-7 oracle, evaluate on period-8 ground truth.
-
-    Evaluation range: [0, 2*lp7] — the training domain — so we test shape
-    transfer without out-of-range extrapolation artefacts.
-    """
     rows = []
     for adv_id in ADV_IDS:
-        # period 7 — train
+
         adv7  = get_advertiser_day(df7, float(adv_id), 7)
         mp7, pv7 = adv7['market_price'].values, adv7['pvalue'].values
         lp7  = infer_lambda(adv7)
         lam_tr, s_tr = sample_oracle(mp7, pv7, lp7, n_grid=100, auction=auction)
 
-        # period 8 — test; ground-truth on period-7 λ-range
         adv8  = get_advertiser_day(df8, float(adv_id), 8)
         mp8, pv8 = adv8['market_price'].values, adv8['pvalue'].values
-        # evaluate on period-7 λ range so models aren't asked to extrapolate
+
         lam_gt8 = np.linspace(0, 2 * lp7, 300)
         s_gt8   = np.array([])
         from curves import spending_curve
@@ -177,10 +147,8 @@ def cross_period(df7, df8, auction='second'):
         print(f'  cross-period {auction} adv {adv_id}  ' + '  '.join(f'{k}={v:.4f}' for k,v in res.items()))
     return pd.DataFrame(rows)
 
-
-# ── PLOT helpers ──────────────────────────────────────────────────────────────
 def plot_sweep(df_sweep, x_col, title, xlabel, fname):
-    # 2 rows × 2 cols: (unweighted, weighted) × (2nd, 1st)
+
     fig, axes = plt.subplots(2, 2, figsize=(14, 10))
     q25 = lambda s: s.quantile(0.25)
     q75 = lambda s: s.quantile(0.75)
@@ -210,7 +178,6 @@ def plot_sweep(df_sweep, x_col, title, xlabel, fname):
     plt.close()
     print(f'  saved {fname}')
 
-
 def plot_cross_period(df_cp):
     fig, axes = plt.subplots(2, 2, figsize=(14, 10))
     for col, auction in enumerate(['second', 'first']):
@@ -237,8 +204,6 @@ def plot_cross_period(df_cp):
     plt.close()
     print('  saved 07_cross_period.png')
 
-
-# ── main ─────────────────────────────────────────────────────────────────────
 if __name__ == '__main__':
     t_start = time.time()
     print('Loading period 7…')
@@ -251,7 +216,6 @@ if __name__ == '__main__':
 
     all_rows = []
 
-    # ── Type 1 sweep ─────────────────────────────────────────────────────────
     print('\n[1/3] Type 1 sweep…')
     df_t1 = pd.concat([sweep_type1(df7, a) for a in ['second', 'first']])
     all_rows.append(df_t1)
@@ -259,7 +223,6 @@ if __name__ == '__main__':
                'Type 1 Sampling — rRMSE vs N training points\n(±10% cluster, averaged over 6 advertisers × 5 seeds)',
                'N training points', '05_sweep_type1.png')
 
-    # ── Type 2 sweep ─────────────────────────────────────────────────────────
     print('\n[2/3] Type 2 sweep…')
     df_t2 = pd.concat([sweep_type2(df7, a) for a in ['second', 'first']])
     all_rows.append(df_t2)
@@ -267,19 +230,16 @@ if __name__ == '__main__':
                'Type 2 Sampling — rRMSE vs Number of Buckets\n(10% exploration, averaged over 6 advertisers × 5 seeds)',
                'N exploration buckets', '06_sweep_type2.png')
 
-    # ── Cross-period ─────────────────────────────────────────────────────────
     print('\n[3/3] Cross-period validation…')
     df_cp = pd.concat([cross_period(df7, df8, a) for a in ['second', 'first']])
     all_rows.append(df_cp)
     plot_cross_period(df_cp)
 
-    # ── Save CSV ─────────────────────────────────────────────────────────────
     df_all = pd.concat(all_rows, ignore_index=True)
     csv_path = f'{RESDIR}/sweep_results.csv'
     df_all.to_csv(csv_path, index=False)
     print(f'\nResults saved to {csv_path}')
 
-    # ── Print summary tables ──────────────────────────────────────────────────
     for sampling in ['type1', 'type2']:
         sub  = df_all[df_all['sampling'] == sampling]
         xcol = 'N' if sampling == 'type1' else 'N_buckets'

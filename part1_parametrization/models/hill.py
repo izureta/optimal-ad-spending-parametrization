@@ -1,25 +1,11 @@
-"""
-Hill function: S(lambda) = S_max * lambda^n / (K^n + lambda^n)
-
-Three parameters (S_max, K, n).
-- S_max: saturation spend
-- K: half-saturation point (lambda where S = S_max/2)
-- n: Hill coefficient (steepness)
-
-Motivated by auction winning-rate literature (Zhang et al. 2014).
-Captures saturation in second-price auctions.
-"""
-
 import numpy as np
 from scipy.optimize import curve_fit
 from .base import SpendingModel
-
 
 def _hill(lam, s_max, K, n):
     lam_n = np.power(np.maximum(lam, 0), n)
     K_n = np.power(K, n)
     return s_max * lam_n / (K_n + lam_n + 1e-30)
-
 
 class Hill(SpendingModel):
 

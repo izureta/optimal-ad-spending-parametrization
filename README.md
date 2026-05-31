@@ -49,6 +49,9 @@
 pip install -r requirements.txt
 ```
 
+Каждый результат презентации сопоставлен с конкретной командой в
+[`REPRODUCE.md`](REPRODUCE.md).
+
 ---
 
 ## Часть 1. Параметризация `S(λ)` (AuctionNet)
@@ -107,8 +110,10 @@ python train_all.py                # -> results/models/<name>.pkl
 python eval_offline.py             # -> results/offline.csv
 
 # 4. downstream: полный прогон бид-стратегии BiCB на реальном периоде
-python eval_downstream.py GPMeta 3
+#    второй аргумент N — число рекламодателей (любое до размера выборки)
+python eval_downstream.py GPMeta   3
 python eval_downstream.py LightGBM 3
+# либо все кандидаты разом:  python run_seq.py 3
 
 # 5. графики
 python make_plots.py
@@ -117,7 +122,6 @@ python make_plots.py
 Кандидаты как «Time Machine» — в [`spending_tm/models.py`](part2_bicb_integration/spending_tm/models.py)
 (`HillMeta`, `GPMeta`, `SplineMeta`, плюс бустинг-baselines `LightGBM`/`CatBoost`),
 все с единым интерфейсом и кэшированием параметров для быстрого inference.
-Подробности — в [`README_EXPERIMENT.md`](part2_bicb_integration/README_EXPERIMENT.md).
 
 > **Контролируемость.** Все обучаемые модели обучены на одних и тех же данных; в
 > пайплайне меняется только модуль предсказания `S`. Опубликованная модель BiCB

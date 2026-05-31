@@ -1,4 +1,3 @@
-"""Clean single-message presentation figures (large fonts, Russian)."""
 import warnings; warnings.filterwarnings('ignore')
 import numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg')
@@ -13,7 +12,6 @@ ORD = ['gp_mono','hill','mono_spline','piecewise_pl','power_law']
 
 OUT='/tmp/deck/assets/'
 
-# ── 1. Oracle fit quality (2nd price) — measured medians ─────────────
 oracle = {'gp_mono':0.004,'hill':0.044,'mono_spline':0.113,'power_law':0.146,'piecewise_pl':0.155}
 fig,ax=plt.subplots(figsize=(8.2,4.6))
 ks=sorted(oracle,key=lambda k:oracle[k])
@@ -24,7 +22,6 @@ ax.set_title('Качество подгонки на плотных данных
 plt.tight_layout(); plt.savefig(OUT+'p1_oracle.png',bbox_inches='tight'); plt.close()
 print('p1_oracle')
 
-# ── 2. Data-efficiency sweep: type2 wrRMSE vs N_buckets ──────────────
 d=pd.read_csv('/Users/iliakruchinin/code-repositories/Diplom/results/sweep_results.csv')
 t2=d[(d.sampling=='type2')&(d.weighted==True)]
 fig,ax=plt.subplots(figsize=(8.2,4.8))
@@ -39,7 +36,6 @@ ax.legend(frameon=False,fontsize=13,ncol=2)
 plt.tight_layout(); plt.savefig(OUT+'p1_sweep.png',bbox_inches='tight'); plt.close()
 print('p1_sweep')
 
-# ── 3. Meta comparison bar (prognosis by features) ──────────────────
 meta={'GPMeta\n(CatBoost)':0.057,'HillMeta\n(CatBoost)':0.085,'GPMeta\n(Ridge)':0.117,
       'CatBoostDirect\n(без структуры)':0.129,'HillMeta\n(Ridge)':0.148}
 mc=['#2E7D44','#3E8E55','#7FA8C9','#B23A48','#C98C95']
@@ -56,7 +52,6 @@ ax.annotate('в 2.3× точнее\ngeneric-бустинга',xy=(0,0.057),xytex
 plt.tight_layout(); plt.savefig(OUT+'p1_meta.png',bbox_inches='tight'); plt.close()
 print('p1_meta')
 
-# ── 4. BiCB downstream bars: Revenue per model ──────────────────────
 dn={'HillMeta':50855,'GPMeta':50798,'SplineMeta':50796,'LightGBM':48524}
 dc={'HillMeta':GREEN,'GPMeta':GREEN,'SplineMeta':GREEN,'LightGBM':RED}
 fig,ax=plt.subplots(figsize=(7.6,4.6))

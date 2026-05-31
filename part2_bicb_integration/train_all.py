@@ -1,12 +1,3 @@
-"""Train ALL Time-Machine candidates on IDENTICAL data (BiCB periods 0-4,
-broad-alpha sweep from gen_train_fast.py). Saves one pickle per candidate.
-
-Reproducibility: deterministic seeds inside each model; single training set
-shared by every candidate -> controlled comparison.
-
-Run:  python train_all.py
-Prereq: python gen_train_fast.py   (creates ./data/train_fast/*_train.csv)
-"""
 import warnings; warnings.filterwarnings('ignore')
 import os, glob, time, joblib
 import numpy as np, pandas as pd
